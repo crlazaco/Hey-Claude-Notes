@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hey Claude — Notes</title>
+<style>
+  :root {
+    --ink: #1c1a17;
+    --paper: #f7f4ee;
+    --clay: #b5654a;
+    --clay-dim: #e8d9d0;
+    --line: #d9d2c4;
+    --mic-idle: #8a8477;
+    --mic-listening: #b5654a;
+    --mono: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+    --serif: 'Georgia', 'Iowan Old Style', serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--serif);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    padding: 18px 24px 14px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--mic-idle);
+    transition: background .2s, box-shadow .2s;
+  }
+  .brand-dot.listening {
+    background: var(--mic-listening);
+    box-shadow: 0 0 0 4px rgba(181,101,74,0.18);
+  }
+  .brand h1 { font-size: 17px; margin: 0; letter-spacing: 0.02em; font-weight: 600; }
+  .status {
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--mic-idle);
+  }
+  .status.on { color: var(--clay); }
+
+  #warning {
+    display: none;
+    background: #fdf1ea;
+    border: 1px solid #e6b89a;
+    color: #7a4432;
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 12px 16px;
+    margin: 16px 24px 0;
+    border-radius: 8px;
+    line-height: 1.6;
+    max-width: 720px;
+    margin-left: auto;
+    margin-right: auto;
+    width: calc(100% - 48px);
+  }
+
+  #transcript {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 720px;
+    margin: 0 auto;
+    width: 100%;
+  }
+  .msg { display: flex; flex-direction: column; gap: 4px; max-width: 90%; }
+  .msg.user { align-self: flex-end; align-items: flex-end; }
+  .msg.system { align-self: center; max-width: 100%; align-items: center; }
+  .bubble { padding: 10px 14px; border-radius: 14px; line-height: 1.5; font-size: 15px; }
+  .msg.user .bubble { background: var(--ink); color: var(--paper); border-bottom-right-radius: 4px; }
+  .msg.system .bubble {
+    background: var(--clay-dim);
+    color: #7a4432;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 6px 12px;
+    border-radius: 20px;
+  }
+  .label {
+    font-family: var(--mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--mic-idle);
+    padding: 0 4px;
+  }
+
+  .note-card {
+    align-self: stretch;
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .note-card .note-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--clay);
+  }
+  .note-card textarea {
+    width: 100%;
+    min-height: 90px;
+    resize: vertical;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-family: var(--serif);
+    font-size: 15px;
+    background: var(--paper);
+    color: var(--ink);
+  }
+  .note-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .note-actions button {
+    font-family: var(--mono);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    transition: opacity .15s, transform .1s;
+  }
+  .note-actions button:active { transform: scale(0.97); }
+  .btn-share { background: var(--clay); color: white; }
+  .btn-copy { background: var(--ink); color: var(--paper); }
+  .btn-discard { background: transparent; color: var(--mic-idle); border: 1px solid var(--line) !important; }
+  .copied-flash { color: var(--clay); font-family: var(--mono); font-size: 11px; }
+
+  footer {
+    padding: 16px 24px 22px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  #mic-btn {
+    width: 64px; height: 64px;
+    border-radius: 50%;
+    border: none;
+    background: var(--ink);
+    color: var(--paper);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform .15s, background .2s;
+  }
+  #mic-btn:hover { transform: scale(1.04); }
+  #mic-btn.listening { background: var(--clay); animation: pulse 1.6s infinite; }
+  #mic-btn.capturing { background: #7a4432; animation: pulse 0.9s infinite; }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(181,101,74,0.35); }
+    70% { box-shadow: 0 0 0 16px rgba(181,101,74,0); }
+    100% { box-shadow: 0 0 0 0 rgba(181,101,74,0); }
+  }
+  #mic-btn svg { width: 26px; height: 26px; }
+  .hint { font-family: var(--mono); font-size: 11px; color: var(--mic-idle); text-align: center; max-width: 480px; }
+  .hint b { color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-dot" id="brandDot"></div>
+    <h1>Hey Claude — Notes</h1>
+  </div>
+  <div class="status" id="statusText">sleeping</div>
+</header>
+
+<div id="warning"></div>
+
+<div id="transcript"></div>
+
+<footer>
+  <button id="mic-btn" title="Tap to start/stop listening">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+      <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+      <line x1="12" y1="19" x2="12" y2="23"></line>
+      <line x1="8" y1="23" x2="16" y2="23"></line>
+    </svg>
+  </button>
+  <div class="hint">Say <b>"Hey Claude, make a note"</b>, speak the note, then say <b>"done"</b>. A note card will appear with a one-tap send to Samsung Notes.</div>
+</footer>
+
+<script>
+const transcriptEl = document.getElementById('transcript');
+const statusText = document.getElementById('statusText');
+const brandDot = document.getElementById('brandDot');
+const micBtn = document.getElementById('mic-btn');
+const warningEl = document.getElementById('warning');
+
+let SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null;
+let micOn = false;
+let mode = 'sleeping'; // sleeping | note-capture
+let noteBuffer = [];
+
+function addMessage(role, text) {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg ' + role;
+  if (role === 'user') {
+    const label = document.createElement('div');
+    label.className = 'label';
+    label.textContent = 'You';
+    wrap.appendChild(label);
+  }
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.textContent = text;
+  wrap.appendChild(bubble);
+  transcriptEl.appendChild(wrap);
+  transcriptEl.scrollTop = transcriptEl.scrollHeight;
+}
+
+function addNoteCard(noteText) {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg user';
+
+  const label = document.createElement('div');
+  label.className = 'label';
+  label.textContent = 'New note';
+  wrap.appendChild(label);
+
+  const card = document.createElement('div');
+  card.className = 'note-card';
+
+  const title = document.createElement('div');
+  title.className = 'note-title';
+  title.textContent = 'Ready to send';
+  card.appendChild(title);
+
+  const textarea = document.createElement('textarea');
+  textarea.value = noteText;
+  card.appendChild(textarea);
+
+  const actions = document.createElement('div');
+  actions.className = 'note-actions';
+
+  const shareBtn = document.createElement('button');
+  shareBtn.className = 'btn-share';
+  shareBtn.textContent = 'Send to Samsung Notes';
+  shareBtn.addEventListener('click', () => shareNote(textarea.value, card));
+  actions.appendChild(shareBtn);
+
+  const copyBtn = document.createElement('button');
+  copyBtn.className = 'btn-copy';
+  copyBtn.textContent = 'Copy text';
+  copyBtn.addEventListener('click', () => copyNote(textarea.value, card));
+  actions.appendChild(copyBtn);
+
+  const discardBtn = document.createElement('button');
+  discardBtn.className = 'btn-discard';
+  discardBtn.textContent = 'Discard';
+  discardBtn.addEventListener('click', () => wrap.remove());
+  actions.appendChild(discardBtn);
+
+  card.appendChild(actions);
+  wrap.appendChild(card);
+  transcriptEl.appendChild(wrap);
+  transcriptEl.scrollTop = transcriptEl.scrollHeight;
+}
+
+async function shareNote(text, card) {
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: 'New note',
+        text: text
+      });
+    } catch (err) {
+      // user cancelled the share sheet, or share failed — no-op
+      console.warn('Share cancelled or failed:', err);
+    }
+  } else {
+    showWarning(`<b>Share isn't available here.</b> The Web Share API only works over HTTPS in a real Android browser tab (Chrome or Samsung Internet) — not inside an embedded preview. Download this file and open it directly, or use "Copy text" and paste into Samsung Notes manually.`);
+  }
+}
+
+function copyNote(text, card) {
+  navigator.clipboard.writeText(text).then(() => {
+    const flash = document.createElement('div');
+    flash.className = 'copied-flash';
+    flash.textContent = 'Copied — paste into Samsung Notes';
+    card.appendChild(flash);
+    setTimeout(() => flash.remove(), 2500);
+  });
+}
+
+function setStatus(text, on) {
+  statusText.textContent = text;
+  statusText.classList.toggle('on', !!on);
+  brandDot.classList.toggle('listening', !!on);
+}
+
+async function handleUtterance(text) {
+  const lower = text.toLowerCase().trim();
+
+  if (mode === 'sleeping') {
+    if (lower.includes('hey claude') && (lower.includes('make a note') || lower.includes('make note') || lower.includes('take a note') || lower.includes('new note'))) {
+      mode = 'note-capture';
+      noteBuffer = [];
+      micBtn.classList.add('capturing');
+      addMessage('system', 'Listening for your note — say "done" to finish');
+      setStatus('capturing note', true);
+      // capture anything said after the trigger phrase in the same breath
+      const trailing = lower
+        .replace(/hey,?\s*claude,?/, '')
+        .replace(/(make|take)\s*a?\s*note/, '')
+        .trim();
+      if (trailing && trailing !== 'done') {
+        noteBuffer.push(trailing);
+      }
+    }
+    return;
+  }
+
+  if (mode === 'note-capture') {
+    if (lower === 'done' || lower.endsWith(' done') || lower === 'done.' || lower === 'that\'s it' || lower === 'thats it') {
+      const cleaned = lower.replace(/\s*done\.?$/, '').replace(/\s*that'?s it\.?$/, '').trim();
+      if (cleaned) noteBuffer.push(cleaned);
+      finishNote();
+      return;
+    }
+    noteBuffer.push(text);
+    addMessage('user', text);
+    return;
+  }
+}
+
+function finishNote() {
+  mode = 'sleeping';
+  micBtn.classList.remove('capturing');
+  setStatus('listening for "hey claude"', true);
+  const noteText = noteBuffer.join(' ').trim();
+  noteBuffer = [];
+  if (!noteText) {
+    addMessage('system', 'No note content captured — try again');
+    return;
+  }
+  addMessage('system', 'Note captured');
+  addNoteCard(noteText);
+}
+
+function startRecognition() {
+  if (!SpeechRecognition) return;
+  recognition = new SpeechRecognition();
+  recognition.continuous = true;
+  recognition.interimResults = false;
+  recognition.lang = 'en-US';
+
+  recognition.onresult = (event) => {
+    const result = event.results[event.results.length - 1];
+    if (result.isFinal) {
+      const text = result[0].transcript.trim();
+      if (text) handleUtterance(text);
+    }
+  };
+
+  recognition.onerror = (event) => {
+    if (event.error === 'no-speech') return;
+    console.warn('Speech recognition error:', event.error);
+    if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+      showWarning(`<b>Mic access is blocked.</b> This is usually because the page is running inside an embedded frame without microphone permission. Download the file and open the .html directly in a browser tab instead.`);
+      micOn = false;
+      micBtn.classList.remove('listening');
+      setStatus('mic blocked', false);
+    }
+  };
+
+  recognition.onend = () => {
+    if (micOn) { try { recognition.start(); } catch(e) {} }
+  };
+
+  try {
+    recognition.start();
+    setStatus(mode === 'sleeping' ? 'listening for "hey claude"' : 'capturing note', true);
+  } catch(e) {}
+}
+
+function showWarning(html) {
+  warningEl.style.display = 'block';
+  warningEl.innerHTML = html;
+}
+
+micBtn.addEventListener('click', () => {
+  if (!SpeechRecognition) {
+    showWarning(`<b>Speech recognition isn't supported in this browser.</b> Try Chrome or Samsung Internet on Android.`);
+    return;
+  }
+  micOn = !micOn;
+  micBtn.classList.toggle('listening', micOn && mode === 'sleeping');
+  if (micOn) {
+    addMessage('system', 'Mic on — say "Hey Claude, make a note"');
+    startRecognition();
+  } else {
+    setStatus('sleeping', false);
+    micBtn.classList.remove('listening', 'capturing');
+    if (recognition) { try { recognition.stop(); } catch(e){} }
+    addMessage('system', 'Mic off');
+  }
+});
+
+addMessage('system', 'Tap the mic to begin. Say "Hey Claude, make a note" to start a note.');
+if (!SpeechRecognition) {
+  showWarning(`<b>Speech recognition isn't supported in this browser.</b> Try Chrome or Samsung Internet on Android for the voice features to work.`);
+}
+if (!navigator.share) {
+  showWarning(`<b>Heads up:</b> the one-tap "Send to Samsung Notes" button uses the Android Web Share API, which only works in a real browser tab over HTTPS (not in an embedded preview, and not on desktop). If it's greyed out or fails, use "Copy text" and paste into Samsung Notes instead.`);
+}
+</script>
+</body>
+</html>
